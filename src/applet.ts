@@ -23,6 +23,11 @@ class AudioOutputToggler extends applet.IconApplet {
     B: -1,
   };
 
+  selectedInputDevice = {
+    A: -1,
+    B: -1,
+  };
+
   isDeviceA = true;
 
   metadata: Metadata;
@@ -31,11 +36,17 @@ class AudioOutputToggler extends applet.IconApplet {
   menu: applet.AppletPopupMenu;
   outputDevicesADropdown: popupMenu.PopupSubMenuMenuItem;
   outputDevicesBDropdown: popupMenu.PopupSubMenuMenuItem;
+  inputDevicesADropdown: popupMenu.PopupSubMenuMenuItem;
+  inputDevicesBDropdown: popupMenu.PopupSubMenuMenuItem;
   _control: Cvc.MixerControl;
   devices: Record<string, Device> = {};
+  inputDevices: Record<string, Device> = {};
+  inputNoneItem: { A: popupMenu.PopupMenuItem; B: popupMenu.PopupMenuItem };
 
   outputDeviceA = "";
   outputDeviceB = "";
+  inputDeviceA = "";
+  inputDeviceB = "";
   toggleKey = "";
   outputDeviceAIcon = "";
   outputDeviceBIcon = "";
@@ -63,12 +74,15 @@ class AudioOutputToggler extends applet.IconApplet {
     this.settings.bind("outputDeviceA", "outputDeviceA");
     this.settings.bind("outputDeviceB", "outputDeviceB");
 
+    this.settings.bind("inputDeviceA", "inputDeviceA");
+    this.settings.bind("inputDeviceB", "inputDeviceB");
+
     this.settings.bind("outputDeviceAIcon", "outputDeviceAIcon");
     this.settings.bind("outputDeviceBIcon", "outputDeviceBIcon");
 
     this.set_applet_icon_name(this.outputDeviceBIcon);
 
-    this.set_applet_tooltip(_("Toggle Audio Output"));
+    this.set_applet_tooltip(_("Toggle Audio Devices"));
 
     this.menuManager = new popupMenu.PopupMenuManager(this);
     this.menu = new applet.AppletPopupMenu(this, orientation);
@@ -86,12 +100,36 @@ class AudioOutputToggler extends applet.IconApplet {
     this._applet_context_menu.addMenuItem(this.outputDevicesBDropdown);
     this.menu.addMenuItem(this.outputDevicesBDropdown);
 
+    this.inputDevicesADropdown = new popupMenu.PopupSubMenuMenuItem(
+      _("Input A")
+    );
+    this._applet_context_menu.addMenuItem(this.inputDevicesADropdown);
+    this.menu.addMenuItem(this.inputDevicesADropdown);
+
+    this.inputDevicesBDropdown = new popupMenu.PopupSubMenuMenuItem(
+      _("Input B")
+    );
+    this._applet_context_menu.addMenuItem(this.inputDevicesBDropdown);
+    this.menu.addMenuItem(this.inputDevicesBDropdown);
+
+    const inputNoneA = this.createInputNoneItem("A");
+    this.inputDevicesADropdown.menu.addMenuItem(inputNoneA);
+    const inputNoneB = this.createInputNoneItem("B");
+    this.inputDevicesBDropdown.menu.addMenuItem(inputNoneB);
+    this.inputNoneItem = { A: inputNoneA, B: inputNoneB };
+
     this._control = new Cvc.MixerControl({ name: "Cinnamon Volume Control" });
     this._control.connect("output-added", (owner, id) =>
       this.onDeviceOutputAdded(owner, id)
     );
     this._control.connect("output-removed", (owner, id) =>
       this.onDeviceOutputRemoved(owner, id)
+    );
+    this._control.connect("input-added", (owner, id) =>
+      this.onDeviceInputAdded(owner, id)
+    );
+    this._control.connect("input-removed", (control, id) =>
+      this.onDeviceInputRemoved(control, id)
     );
     this._control.connect("state-changed", () => this._initializeState());
 
@@ -176,6 +214,105 @@ class AudioOutputToggler extends applet.IconApplet {
     }
   }
 
+  createInputNoneItem(type: "A" | "B") {
+    const item = new popupMenu.PopupMenuItem(_("None"));
+    item.setShowDot(this.selectedInputDevice[type] === -1);
+
+    item.connect("activate", () => {
+      const prevDevice = this.inputDevices[this.selectedInputDevice[type]];
+      if (prevDevice) {
+        prevDevice.item[type].setShowDot(false);
+      }
+
+      this.selectedInputDevice[type] = -1;
+      this.inputNoneItem[type].setShowDot(true);
+
+      this.settings.setValue("inputDevice" + type, "");
+
+      return Clutter.EVENT_STOP;
+    });
+
+    return item;
+  }
+
+  createInputPopupItem(device: Cvc.MixerUIDevice, id: number, type: "A" | "B") {
+    const item = new popupMenu.PopupMenuItem(device.description);
+
+    item.connect("activate", () => {
+      const prevDevice = this.inputDevices[this.selectedInputDevice[type]];
+      if (prevDevice) {
+        prevDevice.item[type].setShowDot(false);
+      }
+
+      this.selectedInputDevice[type] = id;
+      item.setShowDot(true);
+      this.inputNoneItem[type].setShowDot(false);
+
+      this.settings.setValue(
+        "inputDevice" + type,
+        device.origin + " - " + device.description
+      );
+
+      return Clutter.EVENT_STOP;
+    });
+
+    const label = new St.Label({
+      text: device.origin,
+      x_align: Clutter.ActorAlign.END,
+    });
+    item.addActor(label, { expand: true });
+
+    return item;
+  }
+
+  onDeviceInputAdded(owner: Cvc.MixerControl, id: number) {
+    const device = this._control.lookup_input_id(id);
+
+    const itemA = this.createInputPopupItem(device, id, "A");
+    this.inputDevicesADropdown.menu.addMenuItem(itemA);
+    const itemB = this.createInputPopupItem(device, id, "B");
+    this.inputDevicesBDropdown.menu.addMenuItem(itemB);
+
+    const deviceIdentifier = device.origin + " - " + device.description;
+
+    if (deviceIdentifier === this.inputDeviceA) {
+      itemA.setShowDot(true);
+      this.selectedInputDevice.A = id;
+      this.inputNoneItem.A.setShowDot(false);
+    }
+
+    if (deviceIdentifier === this.inputDeviceB) {
+      itemB.setShowDot(true);
+      this.selectedInputDevice.B = id;
+      this.inputNoneItem.B.setShowDot(false);
+    }
+
+    this.inputDevices[id] = {
+      native: device,
+      item: {
+        A: itemA,
+        B: itemB,
+      },
+    };
+  }
+
+  onDeviceInputRemoved(control: Cvc.MixerControl, id: number) {
+    if (this.selectedInputDevice.A === id) {
+      this.selectedInputDevice.A = -1;
+      this.inputNoneItem.A.setShowDot(true);
+    }
+    if (this.selectedInputDevice.B === id) {
+      this.selectedInputDevice.B = -1;
+      this.inputNoneItem.B.setShowDot(true);
+    }
+
+    if (this.inputDevices[id]) {
+      this.inputDevices[id].item.A.destroy();
+      this.inputDevices[id].item.B.destroy();
+      delete this.inputDevices[id];
+    }
+  }
+
   on_applet_clicked() {
     this.toggleAudioDevice();
     return true;
@@ -186,6 +323,7 @@ class AudioOutputToggler extends applet.IconApplet {
     console.log("Set to " + device);
 
     this.setOutputDevice(device);
+    this.setInputDevice(device);
 
     this.isDeviceA = !this.isDeviceA;
   }
@@ -201,8 +339,23 @@ class AudioOutputToggler extends applet.IconApplet {
     }
   }
 
+  setInputDevice(type: "A" | "B") {
+    const id = this.selectedInputDevice[type];
+    if (id === -1) {
+      return;
+    }
+
+    const device = this.inputDevices[id];
+    if (!device) {
+      return;
+    }
+
+    this._control.change_input(device.native);
+  }
+
   _initializeState() {
     this.setOutputDevice("A");
+    this.setInputDevice("A");
     this.isDeviceA = false;
   }
 }

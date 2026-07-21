@@ -23,6 +23,18 @@ export const settings = {
     description: "Output Device B",
     tooltip: "Output Device B",
   },
+  inputDeviceA: {
+    type: "entry",
+    default: "",
+    description: "Input Device A",
+    tooltip: "Input Device A",
+  },
+  inputDeviceB: {
+    type: "entry",
+    default: "",
+    description: "Input Device B",
+    tooltip: "Input Device B",
+  },
   outputDeviceAIcon: {
     type: "iconfilechooser",
     default: "tv-symbolic",

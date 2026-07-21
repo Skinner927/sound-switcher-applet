@@ -323,6 +323,7 @@ class AudioOutputToggler extends applet.IconApplet {
     console.log("Set to " + device);
 
     this.setOutputDevice(device);
+    this.setInputDevice(device);
 
     this.isDeviceA = !this.isDeviceA;
   }
@@ -338,8 +339,23 @@ class AudioOutputToggler extends applet.IconApplet {
     }
   }
 
+  setInputDevice(type: "A" | "B") {
+    const id = this.selectedInputDevice[type];
+    if (id === -1) {
+      return;
+    }
+
+    const device = this.inputDevices[id];
+    if (!device) {
+      return;
+    }
+
+    this._control.change_input(device.native);
+  }
+
   _initializeState() {
     this.setOutputDevice("A");
+    this.setInputDevice("A");
     this.isDeviceA = false;
   }
 }

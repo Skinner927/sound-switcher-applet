@@ -82,7 +82,7 @@ class AudioOutputToggler extends applet.IconApplet {
 
     this.set_applet_icon_name(this.outputDeviceBIcon);
 
-    this.set_applet_tooltip(_("Toggle Audio Output"));
+    this.set_applet_tooltip(_("Toggle Audio Devices"));
 
     this.menuManager = new popupMenu.PopupMenuManager(this);
     this.menu = new applet.AppletPopupMenu(this, orientation);
